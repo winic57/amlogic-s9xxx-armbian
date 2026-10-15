@@ -8,7 +8,7 @@ GitHub Actions 是 Microsoft 推出的一项服务，提供高性能的虚拟服
 
 - [Armbian 构建及使用方法](#armbian-构建及使用方法)
 - [目录](#目录)
-  - [1. 注册自己的 Github 的账户](#1-注册自己的-github-的账户)
+  - [1. 注册自己的 GitHub 账户](#1-注册自己的-github-账户)
   - [2. 设置隐私变量 GITHUB\_TOKEN 等](#2-设置隐私变量-github_token-等)
   - [3. Fork 仓库并设置工作流权限](#3-fork-仓库并设置工作流权限)
   - [4. 个性化 Armbian 系统定制文件说明](#4-个性化-armbian-系统定制文件说明)
@@ -16,7 +16,7 @@ GitHub Actions 是 Microsoft 推出的一项服务，提供高性能的虚拟服
     - [5.1 手动编译](#51-手动编译)
     - [5.2 定时编译](#52-定时编译)
     - [5.3 自定义默认系统配置](#53-自定义默认系统配置)
-    - [5.4 使用逻辑卷扩大 Github Actions 编译空间](#54-使用逻辑卷扩大-github-actions-编译空间)
+    - [5.4 使用逻辑卷扩大 GitHub Actions 编译空间](#54-使用逻辑卷扩大-github-actions-编译空间)
     - [5.5 制作 Armbian Docker 镜像](#55-制作-armbian-docker-镜像)
   - [6. 保存系统](#6-保存系统)
   - [7. 下载系统](#7-下载系统)
@@ -92,6 +92,8 @@ GitHub Actions 是 Microsoft 推出的一项服务，提供高性能的虚拟服
         - [12.11.2.2 如何使用 cm9vdA 的 u-boot 制作脚本](#121122-如何使用-cm9vda-的-u-boot-制作脚本)
     - [12.12 内存大小识别错误](#1212-内存大小识别错误)
     - [12.13 如何反编译 dtb 文件](#1213-如何反编译-dtb-文件)
+      - [12.13.1 直接反编译 dtb 文件](#12131-直接反编译-dtb-文件)
+      - [12.13.2 从运行中的设备导出完全态 DTS（推荐）](#12132-从运行中的设备导出完全态-dts推荐)
     - [12.14 如何修改 cmdline 设置](#1214-如何修改-cmdline-设置)
     - [12.15 如何添加新的支持设备](#1215-如何添加新的支持设备)
       - [12.15.1 添加设备配置文件](#12151-添加设备配置文件)
@@ -101,13 +103,14 @@ GitHub Actions 是 Microsoft 推出的一项服务，提供高性能的虚拟服
         - [12.15.3.2 备份关键分区](#121532-备份关键分区)
         - [12.15.3.3 添加特殊分区写入文件](#121533-添加特殊分区写入文件)
       - [12.15.4 添加流程控制文件](#12154-添加流程控制文件)
-    - [12.16 如何解决写入 eMMC 时 I/O 错误的问题](#1216-如何解决写入-emmc-时-io-错误的问题)
+    - [12.16 如何解决 dtb 频率导致系统无法启动或写入 eMMC 时 I/O 错误的问题](#1216-如何解决-dtb-频率导致系统无法启动或写入-emmc-时-io-错误的问题)
     - [12.17 如何解决 Bullseye 版本没有声音的问题](#1217-如何解决-bullseye-版本没有声音的问题)
     - [12.18 如何编译 boot.scr 文件](#1218-如何编译-bootscr-文件)
     - [12.19 如何开启远程桌面和修改默认端口](#1219-如何开启远程桌面和修改默认端口)
     - [12.20 TCP 拥塞控制优化方案](#1220-tcp-拥塞控制优化方案)
+    - [12.21 关于 HDMI EDID 识别异常问题的解决方法](#1221-关于-hdmi-edid-识别异常问题的解决方法)
 
-## 1. 注册自己的 Github 的账户
+## 1. 注册自己的 GitHub 账户
 
 注册账户以进行后续的系统定制操作。点击 github.com 网站右上角的 `Sign up` 按钮，根据提示完成注册。
 
@@ -188,7 +191,7 @@ schedule:
 
 本地编译时通过 `-b` 参数指定，GitHub Actions 编译时通过 `armbian_board` 参数指定。`-b all` 表示构建所有 `BUILD` 为 `yes` 的设备。指定 `BOARD` 参数时，无论 `BUILD` 值为 `yes` 或 `no` 均可构建，例如：`-b r68s_s905x3-tx3_s905l3a-cm311`
 
-### 5.4 使用逻辑卷扩大 Github Actions 编译空间
+### 5.4 使用逻辑卷扩大 GitHub Actions 编译空间
 
 GitHub Actions 默认编译空间为 84G，去除系统和必要软件包后可用空间约 50G。编译全部固件时可能遇到空间不足的问题，可通过逻辑卷将编译空间扩大至约 110G。参照 [.github/workflows/build-armbian-arm64-server-image.yml](../.github/workflows/build-armbian-arm64-server-image.yml) 文件中的方法，使用以下命令创建逻辑卷，并在编译时使用逻辑卷路径。
 
@@ -267,13 +270,13 @@ Amlogic、Rockchip 和 Allwinner 的安装方法各不相同。不同设备支�
 armbian-install
 ```
 
-| 可选参数  | 默认值   | 选项     | 说明                |
-| -------  | ------- | ------  | -----------------   |
-| -m       | no      | yes/no  | 使用 Mainline u-boot |
-| -a       | yes     | yes/no  | 使用 [ampart](https://github.com/7Ji/ampart) 分区表调整工具 |
-| -l       | no      | yes/no  | List. 显示全部设备列表 |
+| 可选参数 | 默认值 | 选项 | 说明 |
+| --- | --- | --- | --- |
+| -m | no | yes/no | 使用 Mainline u-boot |
+| -a | yes | yes/no | 使用 [ampart](https://github.com/7Ji/ampart) 分区表调整工具 |
+| -l | no | yes/no | 显示全部设备列表 |
 
-举例: `armbian-install -m yes -a no`
+举例：`armbian-install -m yes -a no`
 
 ### 8.2 Rockchip 系列安装方法
 
@@ -384,7 +387,6 @@ dd if=armbian.img  of=/dev/nvme0n1  bs=1M status=progress
 - 地址 `0x00000000`, 名字 `system`, 路径选择要刷的 `Armbian.img` 系统。
 - 点击执行，等待进度条完成即可
 
-
 ### 8.3 Allwinner 系列安装方法
 
 登录 Armbian 系统 (默认用户: root, 默认密码: 1234) → 输入命令：
@@ -428,31 +430,31 @@ docker network create -d macvlan \
 
 #### 8.4.3 运行 Armbian Docker 容器
 
-以 `armbian-trixie:arm64` 镜像为例，说明如何运行 Armbian 容器。
+以 `armbian-resolute:arm64` 镜像为例，说明如何运行 Armbian 容器。
 
 ```shell
 # 以后台方式运行 Armbian 容器
 # 其中的容器名称，IP 地址，镜像版本等根据自己的实际情况修改
-docker run -itd --name=armbian-trixie \
+docker run -itd --name=armbian-resolute \
     --privileged \
     --network macvlan \
     --ip 10.1.1.15 \
-    --hostname=armbian-trixie \
+    --hostname=armbian-resolute \
     -e TZ=Asia/Shanghai \
     --restart unless-stopped \
-    ophub/armbian-trixie:arm64
+    ophub/armbian-resolute:arm64
 
 # 查看 Armbian 容器日志
-docker logs -f armbian-trixie
+docker logs -f armbian-resolute
 
 # 进入 Armbian 容器
-docker exec -it armbian-trixie bash
+docker exec -it armbian-resolute bash
 
 # 退出 Armbian 容器
 exit
 
 # 停止并删除 Armbian 容器
-docker rm -f armbian-trixie
+docker rm -f armbian-resolute
 ```
 
 ## 9. 编译 Armbian 内核
@@ -500,26 +502,26 @@ docker rm -f armbian-trixie
 
 ### 9.3 如何自定义编译驱动模块
 
-Linux 主线内核中部分驱动尚未内置，可自行编译驱动模块。请选择支持主线内核的驱动，安卓驱动通常不兼容主线内核，无法编译。示例如下：
+Linux 主线内核中部分驱动尚未内置，可自行编译驱动模块。请选择支持主线内核的驱动，安卓驱动通常不兼容主线内核，无法编译。参考帖子 [如何编译 rtl8189fs 驱动模块](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3193)
+
+示例如下：
 
 ```shell
 # 第一步，更新最新内核
 # 由于早期的 header 文件不全，所以需要更新到最新的内核。
-# 各内核版本要求不低于 5.10.222, 5.15.163, 6.1.100, 6.6.41。
+# 各内核版本要求不低于 5.10.222, 5.15.163, 6.1.100, 6.6.41, 6.12, 6.18
 armbian-sync
 armbian-update -k 6.1
-
 
 # 第二步，安装编译工具
 mkdir -p /usr/local/toolchain
 cd /usr/local/toolchain
 # 下载编译工具
-wget https://github.com/ophub/kernel/releases/download/dev/arm-gnu-toolchain-14.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz
+wget https://github.com/ophub/kernel/releases/download/toolchain/arm-gnu-toolchain-15.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz
 # 解压
-tar -Jxf arm-gnu-toolchain-14.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz
+tar -Jxf arm-gnu-toolchain-15.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz
 # 安装其他编译依赖包（可选项，可根据错误提示手动安装缺少项）
 armbian-kernel -u
-
 
 # 第三步，下载驱动，编译
 # 下载驱动源码
@@ -527,7 +529,7 @@ cd ~/
 git clone https://github.com/jwrdegoede/rtl8189ES_linux
 cd rtl8189ES_linux
 # 设置编译环境
-gun_file="arm-gnu-toolchain-14.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz"
+gun_file="arm-gnu-toolchain-15.3.rel1-aarch64-aarch64-none-linux-gnu.tar.xz"
 toolchain_path="/usr/local/toolchain"
 toolchain_name="gcc"
 export CROSS_COMPILE="${toolchain_path}/${gun_file//.tar.xz/}/bin/aarch64-none-linux-gnu-"
@@ -539,7 +541,6 @@ export KSRC=/usr/lib/modules/$(uname -r)/build
 export M="/root/rtl8189ES_linux"
 # 编译驱动
 make
-
 
 # 第四步，安装驱动
 sudo cp -f 8189es.ko /lib/modules/$(uname -r)/kernel/drivers/net/wireless/
@@ -578,18 +579,18 @@ cfg80211              917504  2 8189es,brcmfmac
 armbian-update
 ```
 
-| 可选参数  | 默认值        | 选项           | 说明                              |
-| -------- | ------------ | ------------- | -------------------------------- |
-| -r       | ophub/kernel | `<owner>/<repo>` | 设置从 github.com 下载内核的仓库  |
-| -u       | 自动化        | stable/flippy/beta/rk3588/rk35xx | 设置使用的内核的 [tags 后缀](https://github.com/ophub/kernel/releases) |
-| -k       | 最新版        | 内核版本       | 设置[内核版本](https://github.com/ophub/kernel/releases/tag/kernel_stable)  |
-| -b       | yes          | yes/no        | 更新内核时自动备份当前系统使用的内核    |
-| -d       | deb          | tar/deb       | 设置优先使用的内核包格式。若指定格式不存在，脚本将自动尝试另一种格式。如需编译自定义驱动推荐选择 `deb` 格式。 |
-| -m       | no           | yes/no        | 使用主线 u-boot                    |
-| -s       | 无           | 无/磁盘名称     | [SOS] 恢复 eMMC/NVMe/sdX 等磁盘中的系统内核 |
-| -h       | 无           | 无             | 查看使用帮助                       |
+| 可选参数 | 默认值 | 选项 | 说明 |
+| --- | --- | --- | --- |
+| -r | ophub/kernel | `<owner>/<repo>` | 设置从 github.com 下载内核的仓库 |
+| -u | 自动识别 | stable/flippy/beta/rk3588/rk35xx | 设置使用的内核的 [tags 后缀](https://github.com/ophub/kernel/releases) |
+| -k | 最新版 | 内核版本 | 设置[内核版本](https://github.com/ophub/kernel/releases/tag/kernel_stable) |
+| -b | yes | yes/no | 更新内核时自动备份当前使用的内核 |
+| -d | deb | tar/deb | 设置首选的内核包格式。若指定格式不存在，脚本将自动尝试另一种格式。如需编译自定义驱动，推荐使用 `deb` 格式。 |
+| -m | no | yes/no | 使用主线 u-boot |
+| -s | 无 | 无/磁盘名称 | [SOS] 恢复 eMMC/NVMe/sdX 等磁盘中的系统内核 |
+| -h | 无 | 无 | 查看使用帮助 |
 
-举例: `armbian-update -k 5.15 -u stable -d deb`
+举例：`armbian-update -k 5.15 -u stable -d deb`
 
 通过 `-k` 参数指定内核版本号时，既可精确指定版本号（如 `armbian-update -k 5.15.50`），也可指定内核系列（如 `armbian-update -k 5.15`），指定系列时将自动使用该系列的最新版本。
 
@@ -1114,7 +1115,7 @@ net.ipv6.conf.lo.disable_ipv6 = 1
 
 #### 12.7.3 如何启用无线
 
-部分设备支持无线网络，启用方法如下：
+部分设备支持无线网络。关于无线 AP 模式的使用方法，请参考[说明](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3610#issuecomment-5161303377)；配合开启 DHCP 服务的配置方法，请参考[说明](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3610#issuecomment-5162533992)。关于无线客户端（Client）模式的使用方法，请参见以下说明：
 
 ```shell
 # 安装管理工具
@@ -1467,7 +1468,6 @@ cm9vdA 的开源项目 [cm9vdA/build-linux](https://github.com/cm9vdA/build-linu
 - 编译 DLFR100(rk3399) 设备的 u-boot：[Link](https://github.com/ophub/amlogic-s9xxx-armbian/issues/1522#issuecomment-1622919423)
 - 编译 ZYSJ(rk3399) 设备的 u-boot：[Link](https://github.com/ophub/amlogic-s9xxx-armbian/issues/1380#issuecomment-1539325464)
 
-
 ### 12.12 内存大小识别错误
 
 若内存大小识别不正确（4G 内存识别为 1-2G 属异常，识别为 3.7G 属正常），可尝试手动复制 `/boot/UBOOT_OVERLOAD` 文件（注意是`复制`而非`改名`，改名后安装或更新操作将导致无法启动）：USB 中使用时保存为 `/boot/u-boot.ext`，eMMC 中使用时保存为 `/boot/u-boot.emmc`。
@@ -1476,7 +1476,9 @@ cm9vdA 的开源项目 [cm9vdA/build-linux](https://github.com/cm9vdA/build-linu
 
 ### 12.13 如何反编译 dtb 文件
 
-部分新设备不在当前支持列表中（或存在硬件变体），可通过反编译 dtb 文件调整相关参数进行适配尝试。
+#### 12.13.1 直接反编译 dtb 文件
+
+可以直接对已有的 dtb 文件进行反编译，通过调整相关参数进行适配。
 
 ```shell
 # 安装依赖
@@ -1489,13 +1491,21 @@ dtc -I dtb -O dts -o xxx.dts xxx.dtb
 # 2. 编译命令（使用 dts 编译生成 dtb 文件）
 dtc -I dts -O dtb -o xxx.dtb xxx.dts
 
-# 3.保存数据并重启
+# 3.保存并重启
 sync && reboot
-
-# 4.[自选动作]根据需求进行测试
-# 例如在解决 12.16 中介绍的问题时，重新安装测试
-armbian-install
 ```
+
+#### 12.13.2 从运行中的设备导出完全态 DTS（推荐）
+
+在某些设备的适配与维护过程中，我们可能只能获取到编译后的二进制设备树文件（.dtb），而缺失对应的内核源码（.dts）。此时，建议在正常运行的 Armbian 系统中执行以下命令，直接从内核运行时环境中反编译并导出当前生效的设备树：
+
+```shell
+dtc -I fs -O dts /sys/firmware/devicetree/base > my_runtime.dts
+```
+
+该命令直接从内核内存中提取设备树数据，其导出的文本比单纯反编译磁盘上的静态 .dtb 文件更为准确和完整。因为引导加载程序（如 U-Boot）或系统固件在启动阶段，会根据实际的硬件检测结果对设备树进行动态修正或注入（例如：实时更新 bootargs 启动参数、动态开关特定外设的 status 状态、或调整 reg 寄存器地址等）。如果直接反编译磁盘上的静态文件，将无法捕获这些运行时改动。
+
+采用此方法获取的是内核最终应用形态的运行态（Runtime）设备树，能真实反映硬件在系统底层的实际拓扑与工作状态。在参考、修复或重新适配该设备的 .dts 源码时，此文件具有极高的参考价值，能让排查冲突和补全外设配置变得更加准确和高效。
 
 ### 12.14 如何修改 cmdline 设置
 
@@ -1620,7 +1630,18 @@ hexdump -C reserved_first_8M.bin | less
 
 在 [yml 工作流控制文件](../.github/workflows/build-armbian-arm64-server-image.yml) 的 `armbian_board` 中添加对应的 `BOARD` 选项，使其支持在 GitHub Actions 中使用。
 
-### 12.16 如何解决写入 eMMC 时 I/O 错误的问题
+### 12.16 如何解决 dtb 频率导致系统无法启动或写入 eMMC 时 I/O 错误的问题
+
+当 dtb 的频率较高时，会导致部分设备无法正常启动，卡在启动界面上，例如 [Issues](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3678#issuecomment-5749939734) 中的案例，报错内容如下：
+
+```shell
+Loading, please wait...
+Starting systemd-udevd version 259.5-0ubuntus.4
+Begin: Loading essential drivers ... done.
+Begin: Running /scripts/init-premount ... done.
+Begin: Mounting root file system... Begin: Running /scripts/local-top ... done.
+Begin: Running /scripts/local-premount ... Scanning for Btrfs filesystems
+```
 
 部分设备可从 USB/SD/TF 正常启动 Armbian，但写入 eMMC 时会出现 I/O 写入错误，例如 [Issues](https://github.com/ophub/amlogic-s9xxx-armbian/issues/989) 中的案例，报错内容如下：
 
@@ -1748,3 +1769,47 @@ net.ipv4.tcp_congestion_control = bbr
 # net.core.default_qdisc = fq_codel
 # net.ipv4.tcp_congestion_control = cubic
 ```
+
+### 12.21 关于 HDMI EDID 识别异常问题的解决方法
+
+**应用场景**：部分设备的 HDMI 接口无法从显示器读取 EDID（显示器的 EDID 芯片在 DDC 总线上不应答，属于板级硬件共性），内核拿不到显示器的能力列表，表现为无显示输出或只能以 1024x768 兜底分辨率输出（典型如 bdy-g98，详见 [ophub/fnnas#606](https://github.com/ophub/fnnas/issues/606#issuecomment-5282389038)）。类似地，使用 KVM 切换器、HDMI 转接/采集设备时 EDID 也可能丢失或异常；或者在无显示器（headless）场景下，希望系统始终以固定分辨率输出。这些情况都可以通过内核参数强制注入一份 EDID 固件，绕开对显示器的读取。
+
+**工作原理**：系统镜像已内置 initramfs 钩子，每次生成/重建 initramfs 时都会自动把 `/lib/firmware/edid/` 目录下的全部 EDID 固件文件（预置约 30 个常用分辨率）打包进去。该机制默认处于待命状态——只要不加内核参数，打包进去的文件不产生任何影响。
+
+**添加方法**：编辑 `/boot/armbianEnv.txt`，在 `extraargs=` 一行的末尾追加（以 6.x 内核为例）：
+
+```shell
+extraargs=video=HDMI-A-1:e drm.edid_firmware=HDMI-A-1:edid/1920x1080.bin
+```
+
+其中 `video=HDMI-A-1:e` 用于强制使能该接口（可选），`drm.edid_firmware=` 指定强制使用的 EDID 文件（路径相对于 `/lib/firmware/`）。两个容易踩的坑：
+
+- 配置文件可能是 `/boot/armbianEnv.txt`、`/boot/uEnv.txt` 或 `/boot/extlinux/extlinux.conf` 等，请根据实际情况修改。
+- **参数前缀与内核版本有关**：6.x 内核用 `drm.edid_firmware`，早期内核用 `drm_kms_helper.edid_firmware`。不确定时在设备上确认：存在 `/sys/module/drm/parameters/edid_firmware` 就用 `drm.` 前缀，否则查看 `/sys/module/drm_kms_helper/parameters/` 下的同名文件。前缀写错内核会静默忽略，不报错也不生效。
+- 接口名不一定是 `HDMI-A-1`，可用 `ls /sys/class/drm/ | grep HDMI` 查看设备上的实际名称。
+
+保存后重建 initramfs 并重启：
+
+```shell
+# 若提示 "update-initramfs: Not updating initramfs."，先执行：
+sed -i 's/^update_initramfs=.*/update_initramfs=yes/' /etc/initramfs-tools/update-initramfs.conf
+
+update-initramfs -u -k $(uname -r)
+reboot
+```
+
+**验证**：
+
+```shell
+lsinitramfs /boot/initrd.img-$(uname -r) | grep edid   # initramfs 中应能看到 edid 文件
+dmesg | grep -i edid                                   # 确认固件被内核加载
+cat /sys/class/drm/card0-HDMI-A-1/modes                # 出现目标分辨率即生效
+```
+
+**更换分辨率**：从 `ls /lib/firmware/edid/` 列出的预置文件中另选一个（如 `1920x1080_50hz.bin`），把内核参数指向新文件名，重新执行上面的 `update-initramfs` 命令并重启即可。也可以放入自制的 EDID 文件（128 字节的基块，或带扩展块的多块文件），方法相同。
+
+**注意事项**：
+
+- 预置的 EDID 不含 CTA 扩展块，因此 **HDMI 音频不可用**；需要音频时请换用带扩展块的 EDID 文件。
+- 需要内核开启 `CONFIG_DRM_LOAD_EDID_FIRMWARE=y`（本仓库编译的内核已开启）。
+- 想恢复显示器自动识别：从 `extraargs` 中删掉这两个参数，重启即可，无需其他操作。

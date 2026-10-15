@@ -101,6 +101,15 @@ auto_kernel="true"
 # Initialize the kernel array
 declare -A tags_list
 
+# Amlogic u-boot files: https://github.com/ophub/u-boot/tree/main/u-boot/amlogic/overload
+# Array entries omit the "u-boot-" prefix of the file name (e.g. p201.bin = u-boot-p201.bin)
+uboot_meson_gxl=("p201.bin" "p212.bin" "s905x-s912.bin" "n1.bin" "r3300l.bin" "s905x-s905lb.bin")
+uboot_meson_gxm=("p212.bin" "s905x-s912.bin" "zyxq.bin")
+uboot_meson_g12a=("x96max.bin" "e900v22c.bin" "w103d.bin" "sei510.bin" "u200.bin")
+uboot_meson_g12b=("gtking.bin" "gtkingpro.bin" "gtkingpro-rev-a.bin" "s905x2-s922.bin" "odroid-n2.bin")
+uboot_meson_sm1=("x96maxplus.bin" "ugoos-x3.bin" "tx3-qz.bin" "tx3-bz.bin" "skyworth-lb2004.bin" "s905x3.bin" "sei610.bin")
+uboot_meson_gxbb=("p201.bin" "s905.bin")
+
 # Initialize the build device
 build_board="all"
 # Set Armbian size (Unit: MiB, boot_mb >= 256, root_mb >= 2048)
@@ -464,7 +473,7 @@ git_pull_dir() {
 
     # Copy the files to the storage directory
     mkdir -p "${git_path}"
-    cp -af --no-preserve=ownership "${git_tmp_path}/${git_dir}/." "${git_path}" ||
+    cp -af --update=none --no-preserve=ownership "${git_tmp_path}/${git_dir}/." "${git_path}" ||
         error_msg "Failed to move the [ ${git_dir} ] files to the [ ${git_path} ] directory."
 
     # Delete temporary files
@@ -644,6 +653,9 @@ confirm_version() {
     [[ -n "${MAINLINE_UBOOT}" ]] && RECORD_MAINLINE_UBOOT="/usr/lib/u-boot/${MAINLINE_UBOOT}" || RECORD_MAINLINE_UBOOT=""
     [[ -n "${BOOTLOADER_IMG}" ]] && RECORD_BOOTLOADER_IMG="/usr/lib/u-boot/${BOOTLOADER_IMG}" || RECORD_BOOTLOADER_IMG=""
     [[ -n "${TRUST_IMG}" ]] && RECORD_TRUST_IMG="/usr/lib/u-boot/${TRUST_IMG}" || RECORD_TRUST_IMG=""
+    # Set the Amlogic u-boot series
+    family_rename="${FAMILY//-/_}"
+    eval "amlogic_uboot=(\${uboot_${family_rename}[@]})"
 
     # Get the kernel tags and version
     conf_kernel_tags="${KERNEL_TAGS%%/*}"
@@ -913,8 +925,16 @@ copy_files() {
         cp -af --no-preserve=ownership "${bootloader_path}/." "${tag_rootfs}/usr/lib/u-boot"
     fi
 
-    # Copy the overload files
-    [[ "${PLATFORM}" == "amlogic" ]] && cp -rf ${uboot_path}/${PLATFORM}/overload/. ${tag_bootfs}
+    # Copy the Amlogic overload files
+    [[ "${PLATFORM}" == "amlogic" ]] && {
+        for au in "${amlogic_uboot[@]}"; do
+            if [[ -f "${uboot_path}/${PLATFORM}/overload/u-boot-${au}" ]]; then
+                cp -f "${uboot_path}/${PLATFORM}/overload/u-boot-${au}" "${tag_bootfs}"
+            else
+                error_msg "The [ u-boot-${au} ] file is missing in the [ ${uboot_path}/${PLATFORM}/overload ] directory."
+            fi
+        done
+    }
 
     # Remove the .git directories
     rm -rf $(find ${tmp_build} -type d -name '.git')
@@ -1048,6 +1068,18 @@ refactor_bootfs() {
         # If needed, such as t95z(s905x), rename delete .bak
         [[ "${BOOT_CONF}" == "extlinux.conf" ]] && mv -f "${boot_extlinux_file}" "${rename_extlinux_file}"
     }
+
+    # Board-specific (ALIENTEK-QuarkPi-CA2 / RK3588S): the stock on-board Rockchip U-Boot shipped with
+    # this board only scans <devname>_extlinux/extlinux.conf on the boot partitions.
+    if [[ "${board}" == "quarkpi-ca2" && -f "${rename_extlinux_file}" ]]; then
+        for _d in mmc0_extlinux mmc1_extlinux; do
+            mkdir -p "${_d}"
+            sed -e "s|/Image|/vmlinuz-${kernel_name}|g" \
+                -e "s|/uInitrd|/uInitrd-${kernel_name}|g" \
+                -e "s|console=ttyS2,1500000|console=ttyFIQ0,1500000|g" \
+                "${rename_extlinux_file}" >"${_d}/extlinux.conf"
+        done
+    fi
 
     # Edit the armbianEnv.txt
     armbianenv_conf_file="armbianEnv.txt"
@@ -1242,6 +1274,34 @@ refactor_rootfs() {
     # Make the .bashrc take effect, Default shell settings file: /etc/default/useradd
     echo '[[ "${SHELL}" == *bash && -f "${HOME}/.bashrc" ]] && . ${HOME}/.bashrc' >>etc/profile
 
+    # Ensure the standard PATH block exists in /etc/profile.
+    # Some upstream rootfs ship an /etc/profile missing this section, which leaves root
+    # logins without /sbin & /usr/sbin in PATH (e.g. armbian-apt not found).
+    # Only prepend when the root sbin PATH is not already set (idempotent).
+    [[ -f "etc/profile" ]] && ! grep -q 'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"' etc/profile && {
+        new_profile="$(awk '
+            BEGIN {
+                block = "# Set the standard PATH (root gets sbin, others get games)\n" \
+                        "if [ \"$(id -u)\" -eq 0 ]; then\n" \
+                        "  PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n" \
+                        "else\n" \
+                        "  PATH=\"/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games\"\n" \
+                        "fi\n" \
+                        "export PATH\n"
+                inserted = 0
+            }
+            # After the 2nd header comment line, emit the block once
+            !inserted && /^# and Bourne compatible shells/ { print; printf "\n%s", block; inserted = 1; next }
+            { print }
+            END { if (!inserted) printf "%s", block }
+        ' etc/profile)" &&
+            [[ -n "${new_profile}" ]] &&
+            printf '%s\n' "${new_profile}" | tee etc/profile.new >/dev/null &&
+            chown root:root etc/profile.new &&
+            chmod 644 etc/profile.new &&
+            mv -f etc/profile.new etc/profile
+    }
+
     # Renaming/disabling related files
     mv -f etc/udev/rules.d/hdmi.rules etc/udev/rules.d/hdmi.rules.bak 2>/dev/null
 
@@ -1269,6 +1329,13 @@ refactor_rootfs() {
     # Add tasks that need to be executed on initial startup
     armbian_firstrun="usr/lib/armbian/armbian-firstrun"
     [[ -f "${armbian_firstrun}" ]] && sed -i '/\/etc\/armbian-release/i\[[ -x "/usr/sbin/armbian-fix" ]] && . /usr/sbin/armbian-fix' ${armbian_firstrun}
+    # Configuration values for the armbian-firstrun service, true  = delete + generate host keys
+    etc_firstrun="etc/default/armbian-firstrun"
+    if [[ -f "${etc_firstrun}" ]] && grep -q "^OPENSSHD_REGENERATE_HOST_KEYS" "${etc_firstrun}"; then
+        sed -i "s|^OPENSSHD_REGENERATE_HOST_KEYS=.*|OPENSSHD_REGENERATE_HOST_KEYS=true|" "${etc_firstrun}"
+    else
+        echo "OPENSSHD_REGENERATE_HOST_KEYS=true" >>"${etc_firstrun}"
+    fi
 
     # Improve systemd startup speed, avoid timeout waiting
     armbian_firstlogin="usr/lib/armbian/armbian-firstlogin"
