@@ -1,10 +1,11 @@
 # Optional overrides for npu_transfer_proxy.service / npu_startup.sh
-FW_PROFILE=factory
+# npu_startup.sh now execs npu_usb_ntb_noep_rknn.sh (USB NTB noep).
+# FW_PROFILE=factory would miss /usr/share/npu_fw on this image.
 NPU_POWERCTRL=/usr/local/bin/npu_powerctrl-gpiod
 START_PROXY=1
-RS_TIMEOUT=90
+RS_TIMEOUT=180
 POWER_INIT_FIRST=1
-POWER_FORCE_OFF_FIRST=0
+POWER_FORCE_OFF_FIRST=1
 POST_RS_WAIT_SEC=20
 RS_STRICT=0
 PROXY_CPUINFO_SERIAL_INJECT=auto
@@ -51,6 +52,11 @@ USB_FW_DIR=/usr/share/npu_fw_usb_ntb_noep
 USB_FW_PROFILE=normal
 WAIT_USB3_TIMEOUT_SEC=45
 WAIT_USB3_POLL_SEC=1
+SNAPSHOT_VERBOSE=0
+DUMP_PCIE_DEBUGFS=0
+SNAP_DMESG_LINES=20
+LOG_KEEP=5
+KEEP_PCIE_DEV_HIDDEN=1
 EXPECT_USB_ID=2207:0019
 # Golden .129 currently enumerates as 2207:1005/rk3xxx/acm; keep 0019 for older notes.
 EXPECT_USB_IDS="2207:0019"
@@ -59,6 +65,7 @@ WAIT_PROXY_TIMEOUT_SEC=20
 WAIT_PROXY_POLL_SEC=1
 RESTART_PROXY=1
 RUN_RKNN=0
+WRITE_IMAGES_BEFORE_RS=0
 RKNN_TIMEOUT_SEC=60
 # RKNN_CMD=python3 /root/npu_deep_test/resnet18_zeros_test.py
 RKNN_PYTHONPATH=/root/npu_deep_manual:/root/npu_deep_test

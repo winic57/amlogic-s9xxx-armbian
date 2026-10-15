@@ -9,7 +9,7 @@ ENV_FILE=${ENV_FILE:-/etc/default/npu-usb-workflow}
 # Preserve explicit command-line environment overrides before sourcing ENV_FILE.
 # /etc/default/npu-usb-workflow contains service defaults; interactive A/B runs
 # must be able to override them with `VAR=value npu_usb_loader_rs_rknn_pipeline.sh`.
-NPU_ENV_OVERRIDE_VARS="BOOT_SCRIPT CHECK_SCRIPT NPU_POWERCTRL TRANSFER_PROXY TRANSFER_PROXY_LAUNCHER UPGRADE_TOOL LOG_DIR RUN_ID LOG_FILE SNAP_DMESG_LINES USB_FW_DIR USB_FW_PROFILE DB_POLICY POWER_INIT_FIRST POWER_FORCE_OFF_FIRST POWER_OFF_SETTLE_SEC POWER_ON_SETTLE_SEC WRITE_IMAGES_BEFORE_RS START_PROXY RS_STRICT POST_RS_WAIT_SEC RS_TIMEOUT POST_RS_USB_REBIND POST_RS_USB_REBIND_DELAY_SEC POST_RS_USB_REBIND_DRIVER POST_RS_USB_REBIND_DEVICES POST_RS_DWC3_REBIND POST_RS_DWC3_REBIND_DRIVER POST_RS_DWC3_REBIND_DEVICES POST_RS_USBDEV_RESCAN POST_RS_USBDEV_RESCAN_DELAY_SEC UBOOT_ADDR TRUST_ADDR BOOT_ADDR WAIT_USB3_TIMEOUT_SEC WAIT_USB3_POLL_SEC EXPECT_USB_ID EXPECT_USB_IDS EXPECT_PROXY_DEVICE WAIT_PROXY_TIMEOUT_SEC WAIT_PROXY_POLL_SEC RESTART_PROXY RUN_RKNN RKNN_TIMEOUT_SEC RKNN_CMD RKNN_PYTHONPATH RKNN_LD_LIBRARY_PATH FAIL_ON_NO_USB3 FAIL_ON_NO_USB_DEVICE DUMP_PCIE_DEBUGFS SET_PCIE_DMA_SAFE FORCE_USB_DEVICE PCIE_DEV_PATH PCIE_DEV_HIDDEN_PATH"
+NPU_ENV_OVERRIDE_VARS="BOOT_SCRIPT CHECK_SCRIPT NPU_POWERCTRL TRANSFER_PROXY TRANSFER_PROXY_LAUNCHER UPGRADE_TOOL LOG_DIR RUN_ID LOG_FILE SNAP_DMESG_LINES SNAPSHOT_VERBOSE LOG_KEEP USB_FW_DIR USB_FW_PROFILE DB_POLICY POWER_INIT_FIRST POWER_FORCE_OFF_FIRST POWER_OFF_SETTLE_SEC POWER_ON_SETTLE_SEC WRITE_IMAGES_BEFORE_RS START_PROXY RS_STRICT POST_RS_WAIT_SEC RS_TIMEOUT POST_RS_USB_REBIND POST_RS_USB_REBIND_DELAY_SEC POST_RS_USB_REBIND_DRIVER POST_RS_USB_REBIND_DEVICES POST_RS_DWC3_REBIND POST_RS_DWC3_REBIND_DRIVER POST_RS_DWC3_REBIND_DEVICES POST_RS_USBDEV_RESCAN POST_RS_USBDEV_RESCAN_DELAY_SEC UBOOT_ADDR TRUST_ADDR BOOT_ADDR WAIT_USB3_TIMEOUT_SEC WAIT_USB3_POLL_SEC EXPECT_USB_ID EXPECT_USB_IDS EXPECT_PROXY_DEVICE WAIT_PROXY_TIMEOUT_SEC WAIT_PROXY_POLL_SEC RESTART_PROXY RUN_RKNN RKNN_TIMEOUT_SEC RKNN_CMD RKNN_PYTHONPATH RKNN_LD_LIBRARY_PATH FAIL_ON_NO_USB3 FAIL_ON_NO_USB_DEVICE DUMP_PCIE_DEBUGFS SET_PCIE_DMA_SAFE FORCE_USB_DEVICE KEEP_PCIE_DEV_HIDDEN PCIE_DEV_PATH PCIE_DEV_HIDDEN_PATH"
 declare -A _npu_pre_set _npu_pre_val
 for _npu_var in $NPU_ENV_OVERRIDE_VARS; do
   if [ "${!_npu_var+x}" = x ]; then
@@ -38,7 +38,9 @@ UPGRADE_TOOL=${UPGRADE_TOOL:-/usr/bin/upgrade_tool}
 LOG_DIR=${LOG_DIR:-/var/log/npu-usb-pipeline}
 RUN_ID=${RUN_ID:-$(date +%Y%m%d_%H%M%S)}
 LOG_FILE=${LOG_FILE:-${LOG_DIR}/usb_loader_rs_rknn_${RUN_ID}.log}
-SNAP_DMESG_LINES=${SNAP_DMESG_LINES:-160}
+SNAP_DMESG_LINES=${SNAP_DMESG_LINES:-20}
+SNAPSHOT_VERBOSE=${SNAPSHOT_VERBOSE:-0}
+LOG_KEEP=${LOG_KEEP:-5}
 
 # Mainline USB defaults. Override for A/B.
 # Use USB_* aliases so legacy service defaults such as FW_PROFILE=factory do not
@@ -85,9 +87,10 @@ RKNN_PYTHONPATH=${RKNN_PYTHONPATH:-/root/npu_deep_manual:/root/npu_deep_test}
 RKNN_LD_LIBRARY_PATH=${RKNN_LD_LIBRARY_PATH:-/root/npu_deep_manual:/usr/lib:/usr/local/lib}
 FAIL_ON_NO_USB3=${FAIL_ON_NO_USB3:-1}
 FAIL_ON_NO_USB_DEVICE=${FAIL_ON_NO_USB_DEVICE:-1}
-DUMP_PCIE_DEBUGFS=${DUMP_PCIE_DEBUGFS:-1}
+DUMP_PCIE_DEBUGFS=${DUMP_PCIE_DEBUGFS:-0}
 SET_PCIE_DMA_SAFE=${SET_PCIE_DMA_SAFE:-1}
 FORCE_USB_DEVICE=${FORCE_USB_DEVICE:-0}
+KEEP_PCIE_DEV_HIDDEN=${KEEP_PCIE_DEV_HIDDEN:-1}
 PCIE_DEV_PATH=${PCIE_DEV_PATH:-/dev/pcie-dev}
 PCIE_DEV_HIDDEN_PATH=${PCIE_DEV_HIDDEN_PATH:-/dev/pcie-dev.hidden_usbtest}
 PCIE_DEV_WAS_HIDDEN=0
@@ -127,15 +130,32 @@ pcie_safe_controls() {
   [ -e /sys/kernel/debug/pcie/dma_fake_rx_mask ] && echo 0 > /sys/kernel/debug/pcie/dma_fake_rx_mask || true
 }
 
+rotate_logs() {
+  local keep="${LOG_KEEP:-5}" n
+  [ -d "$LOG_DIR" ] || return 0
+  n=$(find "$LOG_DIR" -maxdepth 1 -type f -name 'usb_loader_rs_rknn_*.log' | wc -l)
+  if [ "$n" -gt "$keep" ]; then
+    find "$LOG_DIR" -maxdepth 1 -type f -name 'usb_loader_rs_rknn_*.log' -printf '%T@ %p\n' \
+      | sort -n | head -n "$((n - keep))" | awk '{print $2}' | xargs -r rm -f
+  fi
+}
+
 snapshot() {
   local stage="$1"
   log "SNAPSHOT: $stage"
+  echo "-- lsusb --"
+  if have lsusb; then lsusb | grep -Ei '2207:|rockchip|rk3xxx' || true; else echo "WARN: no lsusb"; fi
+  echo "-- proxy devices --"
+  proxy_devices
+  if [ "$SNAPSHOT_VERBOSE" != 1 ]; then
+    return 0
+  fi
   echo "RUN_ID=$RUN_ID"
   echo "LOG_FILE=$LOG_FILE"
   echo "uname=$(uname -a)"
   echo "cmdline=$(cat /proc/cmdline 2>/dev/null || true)"
   echo "-- params --"
-  env | sort | grep -E '^(USB_FW_DIR|USB_FW_PROFILE|FW_DIR|FW_PROFILE|DB_POLICY|POWER_|WRITE_IMAGES_BEFORE_RS|START_PROXY|POST_RS|RS_|UBOOT_ADDR|TRUST_ADDR|BOOT_ADDR|WAIT_USB3|EXPECT_|WAIT_PROXY|RESTART_PROXY|RUN_RKNN|RKNN_|FAIL_ON_|SET_PCIE|NPU_PRECISE|GPIO_HOLD|NPU_POWERCTRL)=' || true
+  env | sort | grep -E '^(USB_FW_DIR|USB_FW_PROFILE|FW_DIR|FW_PROFILE|DB_POLICY|POWER_|WRITE_IMAGES_BEFORE_RS|START_PROXY|POST_RS|RS_|UBOOT_ADDR|TRUST_ADDR|BOOT_ADDR|WAIT_USB3|EXPECT_|WAIT_PROXY|RESTART_PROXY|RUN_RKNN|RKNN_|FAIL_ON_|SET_PCIE|NPU_PRECISE|GPIO_HOLD|NPU_POWERCTRL|SNAPSHOT_VERBOSE|DUMP_PCIE_DEBUGFS)=' || true
   echo "-- clocks --"
   for p in \
     /sys/kernel/debug/clk/clk_wifi_pmu/clk_rate \
@@ -147,19 +167,15 @@ snapshot() {
   done
   echo "-- rockusb ld --"
   rockusb_ld
-  echo "-- lsusb rockchip --"
-  if have lsusb; then lsusb | grep -Ei '2207:|rockchip|rk3xxx' || true; else echo "WARN: no lsusb"; fi
   echo "-- proxy process --"
-  ps -ef | grep -E 'npu_transfer_proxy|rknn' | grep -v grep || true
-  echo "-- proxy devices --"
-  proxy_devices
+  ps -eo args= | awk '/npu_transfer_proxy$|\/npu_transfer_proxy( |$)/' || true
   if [ "$DUMP_PCIE_DEBUGFS" = 1 ]; then
     echo "-- pcie_trx --"
     mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || true
-    [ -r /sys/kernel/debug/pcie/pcie_trx ] && sed -n '1,120p' /sys/kernel/debug/pcie/pcie_trx || true
+    [ -r /sys/kernel/debug/pcie/pcie_trx ] && sed -n '1,40p' /sys/kernel/debug/pcie/pcie_trx || true
   fi
   echo "-- dmesg usb/npu tail --"
-  dmesg | grep -Ei 'usb|2207|180a|0019|1005|firmware changed|SuperSpeed|ntb|rknn|npu|pcie|dma|error -71|disconnect' | tail -n "$SNAP_DMESG_LINES" || true
+  dmesg | grep -Ei 'usb 3-1|usb 4-1|2207|180a|0019|1005|firmware changed|SuperSpeed|ntb|rknn|npu|error -71|disconnect' | tail -n "$SNAP_DMESG_LINES" || true
 }
 
 post_rs_usb_recover() {
@@ -251,6 +267,10 @@ force_usb_device_begin() {
 
 force_usb_device_restore() {
   [ "$FORCE_USB_DEVICE" = 1 ] || return 0
+  if [ "$KEEP_PCIE_DEV_HIDDEN" = 1 ]; then
+    log "KEEP_PCIE_DEV_HIDDEN=1: leave $PCIE_DEV_HIDDEN_PATH hidden so RKNN sees USB_DEVICE only"
+    return 0
+  fi
   if [ "$PCIE_DEV_WAS_HIDDEN" = 1 ] && [ -e "$PCIE_DEV_HIDDEN_PATH" ] && [ ! -e "$PCIE_DEV_PATH" ]; then
     log "restore hidden PCIe dev ${PCIE_DEV_HIDDEN_PATH} -> ${PCIE_DEV_PATH}"
     mv "$PCIE_DEV_HIDDEN_PATH" "$PCIE_DEV_PATH" || true
@@ -315,6 +335,7 @@ main() {
   log "START USB loader -> rs -> USB_DEVICE -> proxy -> RKNN pipeline"
   trap force_usb_device_restore EXIT
   pcie_safe_controls
+  rotate_logs
   snapshot "initial"
 
   if [ ! -x "$BOOT_SCRIPT" ]; then

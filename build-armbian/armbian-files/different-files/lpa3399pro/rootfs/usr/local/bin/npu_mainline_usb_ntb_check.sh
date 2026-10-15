@@ -2,10 +2,11 @@
 set -euo pipefail
 
 TRANSFER_PROXY=${TRANSFER_PROXY:-/usr/bin/npu_transfer_proxy}
-DMESG_LINES=${DMESG_LINES:-160}
+DMESG_LINES=${DMESG_LINES:-20}
 EXPECT_USB_ID=${EXPECT_USB_ID:-2207:0019}
 EXPECT_PROXY_DEVICE=${EXPECT_PROXY_DEVICE:-USB_DEVICE}
 CHECK_STRICT=${CHECK_STRICT:-0}
+CHECK_VERBOSE=${CHECK_VERBOSE:-0}
 
 echo "== RK3399Pro NPU USB/NTB quick check =="
 
@@ -19,13 +20,17 @@ else
 fi
 
 printf '\n[2/5] Recent USB/NPU dmesg\n'
-dmesg | grep -Ei 'usb 3-1|usb 4-1|2207|180a|1808|0019|1005|firmware changed|SuperSpeed|ntb|rknn|npu|error -71|disconnect' | tail -n "$DMESG_LINES" || true
+if [ "$CHECK_VERBOSE" = 1 ]; then
+  dmesg | grep -Ei 'usb 3-1|usb 4-1|2207|180a|1808|0019|1005|firmware changed|SuperSpeed|ntb|rknn|npu|error -71|disconnect' | tail -n "$DMESG_LINES" || true
+else
+  dmesg | grep -Ei '2207:0019|2207:180a|firmware changed|USB_DEVICE|error -71' | tail -n "$DMESG_LINES" || true
+fi
 
 printf '\n[3/5] Host USB/network interfaces (informational only)\n'
 ip -brief link 2>/dev/null | grep -Ei 'usb|rndis|enx|eth' || true
 
 printf '\n[4/5] npu_transfer_proxy process\n'
-pgrep -af npu_transfer_proxy || true
+ps -eo pid=,args= | awk '$2=="/usr/bin/npu_transfer_proxy" || $2 ~ /\/npu_transfer_proxy$/' || true
 
 printf '\n[5/5] npu_transfer_proxy devices\n'
 PROXY_MATCH=0

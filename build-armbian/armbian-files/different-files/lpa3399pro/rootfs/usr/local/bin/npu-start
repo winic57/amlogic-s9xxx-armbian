@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Bring up RK1808 over USB NTB. Safe for systemd: no flash write, no RKNN smoke.
+export RUN_RKNN="${RUN_RKNN:-0}"
+export WRITE_IMAGES_BEFORE_RS="${WRITE_IMAGES_BEFORE_RS:-0}"
+exec /usr/local/bin/npu_usb_ntb_noep_rknn.sh "$@"

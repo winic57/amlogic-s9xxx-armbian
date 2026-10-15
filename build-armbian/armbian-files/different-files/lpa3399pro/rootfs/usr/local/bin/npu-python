@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PY=/opt/rknn_py39/bin/python
+if [ ! -x "$PY" ]; then
+  echo "ERROR: missing $PY (rknn_toolkit_lite 1.7 env)" >&2
+  exit 127
+fi
+
+export LD_LIBRARY_PATH="/usr/lib:/usr/local/lib:${LD_LIBRARY_PATH:-}"
+exec "$PY" "$@"

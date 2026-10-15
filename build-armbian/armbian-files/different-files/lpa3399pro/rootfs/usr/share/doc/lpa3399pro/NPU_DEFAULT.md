@@ -5,7 +5,9 @@
 - Host kernel: mainline 6.18.33 with LPA NPU/PCIe patches (prefer injected 0031+ package).
 - NPU runtime path: **USB NTB noep** (`/usr/share/npu_fw_usb_ntb_noep`).
 - Power sequence: `NPU_PRECISE_POWERUP_PROFILE=golden129` via `/usr/local/bin/npu_powerctrl-gpiod`.
-- Entry script: `/usr/local/bin/npu_usb_ntb_noep_rknn.sh`
+- systemd: `npu_transfer_proxy.service` → `/usr/local/bin/npu_startup.sh` → USB NTB noep. Boot does **not** `wl` flash or run ResNet.
+- System wrappers: `npu-start`, `npu-status`, `npu-python`, `npu-infer`.
+- Full smoke (writes NPU flash + ResNet): `/usr/local/bin/npu_usb_ntb_noep_rknn.sh`
 
 ## First boot checklist
 
@@ -22,6 +24,11 @@
 3. Ensure board tools exist: `/usr/bin/upgrade_tool`, `/usr/bin/npu_transfer_proxy` (from vendor rootfs/SDK).
 4. Run:
    ```bash
+   npu-start                 # bring up USB NTB, no flash write, no RKNN
+   npu-status                # 2207:0019 + USB_DEVICE
+   npu-python -c 'from rknnlite.api import RKNNLite; print(RKNNLite)'
+   npu-infer /root/npu_deep_test/resnet_18.rknn
+   # full smoke (wl+rs + ResNet):
    /usr/local/bin/npu_usb_ntb_noep_rknn.sh
    ```
 
