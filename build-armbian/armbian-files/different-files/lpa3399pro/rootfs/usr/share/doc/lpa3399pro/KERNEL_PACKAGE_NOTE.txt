@@ -1,5 +1,5 @@
 Kernel package preference for image builds:
-1) repository kdevbuild/kernel-packages/rk35xx/6.18.33
+1) repository kdevbuild/kernel-packages/rk35xx/6.18.71
 2) optional public release download only as fallback (LPA_KERNEL_STAGE_PREFER=release)
 
 Current checked-in package source:

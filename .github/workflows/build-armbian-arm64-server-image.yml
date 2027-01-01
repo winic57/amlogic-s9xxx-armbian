@@ -15,7 +15,7 @@ on:
       - 'compile-kernel/tools/patch/common-kernel-patches/**'
       - 'build-armbian/armbian-files/common-files/etc/model_database.conf'
       - 'build-armbian/armbian-files/different-files/lpa3399pro/**'
-      - 'kdevbuild/kernel-packages/rk35xx/6.18.33/**'
+      - 'kdevbuild/kernel-packages/rk35xx/6.18.71/**'
   repository_dispatch:
   workflow_dispatch:
     inputs:
@@ -465,25 +465,25 @@ jobs:
           make_latest: true
           gh_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Stage LPA3399Pro kernel (6.18.33)
+      - name: Stage LPA3399Pro kernel (6.18.71)
         if: ${{ steps.clean.outputs.status == 'success' && !cancelled() }}
         env:
           # Optional override only.  Default path prefers the checked-in
-          # kdevbuild package (injected from verified LPA 0031 artifacts).
+          # kdevbuild package (injected from verified LPA 0044 artifacts).
           LPA_KERNEL_RELEASE_BASE: https://github.com/winic57/LPA3399Pro/releases/download/Neardi-LPA3399Pro-kernel-6.18
           LPA_KERNEL_PROXY_PREFIX: https://gitproxy.mrhjx.cn/
           # Prefer local package unless explicitly forced:
           #   LPA_KERNEL_STAGE_PREFER=release
           LPA_KERNEL_STAGE_PREFER: ${{ vars.LPA_KERNEL_STAGE_PREFER || 'local' }}
-          KERNEL_NAME: 6.18.33-rk35xx-ophub
+          KERNEL_NAME: 6.18.71-rk35xx-ophub
         run: |
           set -euo pipefail
           # Priority:
           #   1) checked-in kdevbuild/kernel-packages (verified LPA inject)
           #   2) optional public release download (only if local missing/forced)
           # ophub/kernel has no rk35xx packages for this board.
-          dst="build-armbian/kernel/rk35xx/6.18.33"
-          src="kdevbuild/kernel-packages/rk35xx/6.18.33"
+          dst="build-armbian/kernel/rk35xx/6.18.71"
+          src="kdevbuild/kernel-packages/rk35xx/6.18.71"
           work="$(mktemp -d)"
           mkdir -p "${dst}"
           prefer="${LPA_KERNEL_STAGE_PREFER:-local}"
@@ -590,7 +590,7 @@ jobs:
           build_target: armbian
           armbian_path: build/output/images/*.img.gz
           armbian_board: ${{ inputs.armbian_board || 'lpa3399pro' }}
-          armbian_kernel: 6.18.33
+          armbian_kernel: 6.18.71
           auto_kernel: false
           kernel_repo: ${{ inputs.kernel_repo || 'ophub/kernel' }}
           kernel_usage: ${{ inputs.kernel_usage || 'stable' }}

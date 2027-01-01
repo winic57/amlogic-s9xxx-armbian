@@ -2,7 +2,7 @@
 
 ## Default
 
-- Host kernel: mainline 6.18.33 with LPA NPU/PCIe patches (prefer injected 0031+ package).
+- Host kernel: mainline 6.18.71 with LPA NPU/PCIe patches (prefer injected 0044 package).
 - NPU runtime path: **USB NTB noep** (`/usr/share/npu_fw_usb_ntb_noep`).
 - Power sequence: `NPU_PRECISE_POWERUP_PROFILE=golden129` via `/usr/local/bin/npu_powerctrl-gpiod`.
 - systemd: `npu_transfer_proxy.service` → `/usr/local/bin/npu_startup.sh` → USB NTB noep. Boot does **not** `wl` flash or run ResNet.
