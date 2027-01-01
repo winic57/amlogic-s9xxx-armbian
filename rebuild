@@ -936,7 +936,11 @@ replace_kernel() {
     kernel_dtb="${kernel_path}/${conf_kernel_tags}/${kernel}/dtb-${PLATFORM}-${kernel_name}.tar.gz"
     kernel_modules="${kernel_path}/${conf_kernel_tags}/${kernel}/modules-${kernel_name}.tar.gz"
     kernel_header="${kernel_path}/${conf_kernel_tags}/${kernel}/header-${kernel_name}.tar.gz"
-    [[ -s "${kernel_boot}" && -s "${kernel_dtb}" && -s "${kernel_modules}" && -s "${kernel_header}" ]] || error_msg "The 4 kernel missing."
+    [[ -s "${kernel_boot}" && -s "${kernel_dtb}" && -s "${kernel_modules}" ]] || error_msg "Missing boot, DTB or modules package for ${kernel_name}"
+    # The LPA runtime release does not ship kernel development headers.
+    if [[ ! -s "${kernel_header}" && "${board}" != "lpa3399pro" ]]; then
+        error_msg "Missing kernel headers for ${kernel_name}"
+    fi
 
     # 01. For /boot five files
     tar -mxzf ${kernel_boot} -C ${tag_bootfs}
@@ -957,13 +961,20 @@ replace_kernel() {
     # 03. For /usr/src/linux-headers-${kernel_name}
     header_path="linux-headers-${kernel_name}"
     [[ -n "${tag_rootfs}" && -d "${tag_rootfs}/usr/src" ]] && rm -rf "${tag_rootfs}/usr/src"/linux-headers-* 2>/dev/null
-    mkdir -p "${tag_rootfs}/usr/src/${header_path}"
-    tar -mxzf "${kernel_header}" -C "${tag_rootfs}/usr/src/${header_path}"
-    [[ -d "${tag_rootfs}/usr/src/${header_path}/include" ]] || error_msg "/usr/src/${header_path}/include folder is missing."
+    if [[ -s "${kernel_header}" ]]; then
+        mkdir -p "${tag_rootfs}/usr/src/${header_path}"
+        tar -mxzf "${kernel_header}" -C "${tag_rootfs}/usr/src/${header_path}"
+        [[ -d "${tag_rootfs}/usr/src/${header_path}/include" ]] || error_msg "/usr/src/${header_path}/include folder is missing."
+    else
+        echo -e "${INFO} LPA runtime image: no kernel headers for ${kernel_name}"
+    fi
 
     # 04. For /usr/lib/modules/${kernel_name}
     tar -mxzf ${kernel_modules} -C ${tag_rootfs}/usr/lib/modules
-    (cd ${tag_rootfs}/usr/lib/modules/${kernel_name}/ && rm -f build source 2>/dev/null && ln -sf /usr/src/${header_path} build)
+    (cd ${tag_rootfs}/usr/lib/modules/${kernel_name}/ && rm -f build source 2>/dev/null)
+    if [[ -s "${kernel_header}" ]]; then
+        ln -sfn "/usr/src/${header_path}" "${tag_rootfs}/usr/lib/modules/${kernel_name}/build"
+    fi
     [[ "$(ls ${tag_rootfs}/usr/lib/modules/${kernel_name} -l 2>/dev/null | grep "^d" | wc -l)" -eq "1" ]] || error_msg "/usr/lib/modules kernel folder is missing."
 
     # LPA / ophub-style LOCALVERSION: tree is often "6.18.33-rk35xx-ophub" while
